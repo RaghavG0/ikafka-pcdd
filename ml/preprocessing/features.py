@@ -56,7 +56,7 @@ def f1(df: pd.DataFrame, history: pd.DataFrame, horizon_rounds: int) -> pd.DataF
     final before each row's round started (round <= r - 1 - horizon)."""
     cells = (history.groupby(["group", "round", "slot", "event_type"], observed=True)["label_s"]
                     .mean().rename("m").reset_index())
-    revs = (history[history["revisited"]].groupby(["group", "round"])["event_id"].count()
+    revs = (history[history["revisited"].astype(bool)].groupby(["group", "round"])["event_id"].count()
                    .rename("n").reset_index())
     cell_map = {(g, r, s, str(t)): m for g, r, s, t, m in cells.itertuples(index=False)}
     rev_map = {(g, r): n for g, r, n in revs.itertuples(index=False)}
