@@ -2,8 +2,10 @@
 # go.mod is fetched automatically), Docker with Compose v2, and make.
 SHELL := /bin/bash
 CONFIG ?= configs/dev.yaml
+BENCH ?= experiments/configs/bench.yaml
+WL ?= experiments/workloads/w_paper.yaml
 
-.PHONY: help up down clean logs ps build test test-integration test-all lint produce consume-range consume-rt run ml-setup ml-test
+.PHONY: help up down clean logs ps build test test-integration test-all lint produce consume-range consume-rt run bench analyze ml-setup ml-test
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -50,8 +52,14 @@ consume-range: ## read offsets 0..10 of the default topic (backtracking primitiv
 consume-rt: ## real-time group consumer, stop after 140 records
 	go run ./cmd/consumer -config $(CONFIG) -group rt -max 140
 
-run: ## run one experiment: make run BENCH=experiments/configs/paper.yaml WL=experiments/workloads/w_paper.yaml
+run: ## run one experiment: make run BENCH=experiments/configs/bench.yaml WL=experiments/workloads/w_paper.yaml
 	go run ./cmd/ikafka -bench $(BENCH) -workload $(WL) -seed $(or $(SEED),42)
+
+bench: ## benchmark matrix (7 workloads x 3 seeds, ~45-60 min): PARALLEL=6 SEEDS="1 2 3" WORKLOADS="..."
+	experiments/scripts/run_bench.sh
+
+analyze: ## tables and plots from finished benchmark runs into experiments/results/bench
+	.venv/bin/python experiments/analysis/analyze_bench.py --runs experiments/runs/bench --out experiments/results/bench
 
 ml-setup: ## create .venv and install the Python analytics stack (CPU only)
 	python3 -m venv .venv && .venv/bin/pip install -q -r ml/requirements.txt

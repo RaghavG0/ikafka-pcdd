@@ -1,0 +1,27 @@
+# Milestone 9 benchmark: every configuration sees the identical event stream
+# and consumer workload (one producer fans out to all namespaces).
+#   B1-N  static retention of N slots (short static baselines)
+#   B2    static 24 h (the paper's default baseline)
+#   B3    adaptive retention, iKafka-style (no drift detection)
+#   PA    adaptive + PCDD, ADWIN signals only (ablation)
+#   P     adaptive + PCDD with the novelty check
+#   B4    static 24 h with tiered storage, fixed hot window
+#   T     adaptive + PCDD + adaptive hot/cold tiering (AHCT)
+name: bench
+slot_seconds: 5
+slots_per_round: 5
+rate_per_second: 4
+segment_ms: 1000
+default_hot_slots: 5
+status_addr: ""
+namespaces:
+  - {name: b1-1, kind: static, retention_slots: 1}
+  - {name: b1-2, kind: static, retention_slots: 2}
+  - {name: b1-3, kind: static, retention_slots: 3}
+  - {name: b1-5, kind: static, retention_slots: 5}
+  - {name: b2, kind: static, retention_ms: 86400000}
+  - {name: b3, kind: adaptive}
+  - {name: pa, kind: adaptive, pcdd: true}
+  - {name: p, kind: adaptive, pcdd: true, pcdd_novelty: true}
+  - {name: b4, kind: static, retention_ms: 86400000, tiered: true, hot_slots: 5}
+  - {name: t, kind: adaptive, pcdd: true, pcdd_novelty: true, tiered: true, adaptive_tier: true}

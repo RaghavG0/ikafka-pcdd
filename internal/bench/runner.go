@@ -30,7 +30,8 @@ import (
 type Policy interface {
 	// Route returns the topic for an event.
 	Route(ev event.Event) string
-	// OnSlot is called at the start of every slot, before requests run.
+	// OnSlot is called at the start of every slot, concurrently for all
+	// namespaces; the slot's requests are issued without waiting for it.
 	OnSlot(ctx context.Context, round, slot int)
 	// Status returns a JSON-serialisable snapshot.
 	Status() any
@@ -241,13 +242,20 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 	// Slot scheduler: policies first, then the workload's revisit requests.
 	offset := time.Duration(cfg.RequestOffsetFraction * float64(cfg.Slot()))
 	var reqWG sync.WaitGroup
+	// Policies run concurrently and must not delay the workload: requests are
+	// issued at slot start + offset whether or not a controller has finished
+	// (a slow training snapshot would otherwise make every namespace's
+	// requests late). A policy's next slot waits for its previous one.
+	var polWG sync.WaitGroup
 	log.Info("run started", "run_id", runID, "rounds", wl.Rounds, "namespaces", len(nss), "start", start)
 	for r := 1; r <= wl.Rounds && ctx.Err() == nil; r++ {
 		for s := 1; s <= cfg.SlotsPerRound && ctx.Err() == nil; s++ {
 			slotStart := clock.SlotStart(r, s)
 			waitUntil(ctx, slotStart)
+			polWG.Wait()
 			for _, ns := range nss {
-				ns.Policy.OnSlot(ctx, r, s)
+				polWG.Add(1)
+				go func() { defer polWG.Done(); ns.Policy.OnSlot(ctx, r, s) }()
 			}
 			waitUntil(ctx, slotStart.Add(offset))
 			reqs := wl.Requests(r, s, cfg.SlotsPerRound, seed)
@@ -263,6 +271,7 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 		}
 	}
 	waitUntil(ctx, clock.SlotStart(wl.Rounds+1, 1))
+	polWG.Wait()
 	stopProd()
 	prodWG.Wait()
 	reqWG.Wait()

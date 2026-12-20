@@ -2,7 +2,7 @@
 // and retention controllers for every configured namespace, against the
 // local Kafka broker.
 //
-//	go run ./cmd/ikafka -bench experiments/configs/paper.yaml -workload experiments/workloads/w_paper.yaml
+//	go run ./cmd/ikafka -bench experiments/configs/bench.yaml -workload experiments/workloads/w_paper.yaml
 package main
 
 import (
@@ -30,7 +30,7 @@ func main() {
 }
 
 func run() error {
-	benchPath := flag.String("bench", "experiments/configs/paper.yaml", "experiment config")
+	benchPath := flag.String("bench", "experiments/configs/bench.yaml", "experiment config")
 	wlPath := flag.String("workload", "experiments/workloads/w_paper.yaml", "workload file")
 	kafkaCfg := flag.String("config", "", "shared config (Kafka brokers etc.; optional)")
 	seed := flag.Int64("seed", 42, "random seed")

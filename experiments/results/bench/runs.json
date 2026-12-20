@@ -1,0 +1,27 @@
+{
+  "runs": [
+    "r1797775894-d1-stable-s1",
+    "r1797775894-w-paper-int-s1",
+    "r1797775894-w-paper-int-s2",
+    "r1797775894-w-paper-int-s3",
+    "r1797775894-w-paper-s1",
+    "r1797775894-w-paper-s2",
+    "r1797775894-w-paper-s3",
+    "r1797776701-d1-stable-s2",
+    "r1797776701-d1-stable-s3",
+    "r1797776701-d2-gradual-s1",
+    "r1797776701-d2-gradual-s2",
+    "r1797776701-d2-gradual-s3",
+    "r1797776701-d3-sudden-s1",
+    "r1797776701-d3-sudden-s2",
+    "r1797777508-d3-sudden-s3",
+    "r1797777508-d4-irregular-s1",
+    "r1797777508-d4-irregular-s2",
+    "r1797777508-d4-irregular-s3",
+    "r1797777508-d5-unseen-s1",
+    "r1797777508-d5-unseen-s2",
+    "r1797777508-d5-unseen-s3"
+  ],
+  "incomplete": [],
+  "steady_from_round": 12
+}
