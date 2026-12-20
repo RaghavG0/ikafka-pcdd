@@ -1,6 +1,7 @@
 # Architecture
 
-Status: **design (Milestone 0)**. Nothing in this document is implemented yet.
+Status: **design (Milestone 0, amended for the tiering extension)**. Implementation status is in
+[progress.md](progress.md).
 
 ## 1. Design goals
 
@@ -129,7 +130,10 @@ Loop per round boundary:
 3. For each cell: `required = max_g(pred_g) + margin` (default margin = 1 slot, as in the paper), then
    pick the **smallest class ≥ required**.
 4. Publish the routing table (versioned) to `ikafka.policy`; append to the audit log.
-5. Every N seconds sample on-disk bytes per topic via `DescribeLogDirs` (storage metric) and verify
+5. **AHCT** ([tiering.md](tiering.md)): set each class topic's `local.retention.ms` (hot window) from
+   the revisit-age quantiles, through `IncrementalAlterConfigs`. Lowering a hot window is safe (data
+   moves to cold, nothing is deleted), so this one knob is changed in place.
+6. Every N seconds sample on-disk bytes per topic via `DescribeLogDirs` (storage metric) and verify
    class topic configs via `DescribeConfigs` (detect manual tampering).
 
 HTTP: `GET /status` (gate state, drift state per group, model id, routing version), `GET /policy`,
@@ -163,6 +167,7 @@ time it was written, or the event went to `default`. A lowered prediction never 
 
 | Failure | Behaviour |
 |---|---|
+| Tiered storage unavailable | Affected classes set to all-hot (`local.retention.ms=-2`); `/status` shows `tiering: degraded`. Deletion policy unaffected. |
 | Kafka unavailable | Producers/consumers retry with backoff and log; controller marks status `degraded`, publishes nothing; on recovery it republishes the last approved table only if still valid, else default. |
 | `predictions.json` missing, stale (older than K rounds) or schema-invalid | Default class for all cells. |
 | Training/prediction subprocess fails | Keep the previous approved table if its validation is still within age limit; otherwise default. |
@@ -179,7 +184,8 @@ state. Storage is measured per namespace. Details in [experiments.md](experiment
 
 | Need | Choice | Why |
 |---|---|---|
-| Broker | Apache Kafka **4.4.0** (`apache/kafka` image), KRaft single node | Latest release on Maven Central; KRaft removes ZooKeeper. Exact image tag verified in M1. |
+| Broker | Apache Kafka **4.4.0** (`apache/kafka` image), KRaft single node | Latest release on Maven Central; KRaft removes ZooKeeper. |
+| Tiered storage | Aiven `tiered-storage-for-apache-kafka` **1.2.1** (core + filesystem backend), mounted into the broker | Apache Kafka ships no production RemoteStorageManager; this one is Apache-2.0 and maintained. Used by the AHCT extension ([tiering.md](tiering.md)). |
 | Go client + admin | **franz-go** v1.22.x + `kadm` | Pure Go (no cgo/librdkafka, easy on Intel Mac), full admin API (configs, log dirs, offsets). `kadm` currently declares Go 1.26; M1 pins a matching toolchain. |
 | Analytics | Python 3.11+, NumPy, SciPy (`signal.find_peaks`), pandas, pyarrow | Standard, CPU-only. |
 | Model | **LightGBM 4.x** (4.7.0 on PyPI) | As in the paper; fast on CPU. |

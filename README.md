@@ -2,7 +2,8 @@
 
 Adaptive event retention for Apache Kafka, inspired by **iKafka** (Wang et al., IEEE EDGE 2025,
 [DOI 10.1109/EDGE67623.2025.00013](https://doi.org/10.1109/EDGE67623.2025.00013)), plus one
-engineering extension: **Proactive Consumer-Pattern Drift Detection (PCDD)**.
+engineering extensions: **Proactive Consumer-Pattern Drift Detection (PCDD)** and **Adaptive Hot/Cold
+Tiering (AHCT)**.
 
 > **Status: Milestone 0 (design).** No application code exists yet. Nothing below is a result.
 
@@ -17,6 +18,9 @@ engineering extension: **Proactive Consumer-Pattern Drift Detection (PCDD)**.
    applies a safety margin, and falls back to a conservative default when predictions are unreliable.
 6. PCDD watches consumer behaviour with ADWIN and switches to the safe default *before* stale
    predictions cause deletions, then retrains and revalidates.
+7. AHCT uses Kafka tiered storage to decide, per retention class, how long events stay on the broker's
+   disk (hot) before moving to cheaper remote storage (cold), based on when consumers actually revisit
+   them.
 
 ## Design documents
 
@@ -24,6 +28,7 @@ engineering extension: **Proactive Consumer-Pattern Drift Detection (PCDD)**.
 * [Architecture](docs/architecture.md): components, Kafka retention semantics, policy mapping
 * [Methodology](docs/methodology.md): labels, features, FFT, LightGBM, metrics
 * [PCDD extension](docs/innovation.md)
+* [Adaptive hot/cold tiering extension](docs/tiering.md)
 * [Experiment design](docs/experiments.md)
 * [Implementation plan](docs/implementation_plan.md) · [Progress](docs/progress.md)
 

@@ -2,7 +2,7 @@
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| 0 Research analysis and design | done, awaiting review | see git log | Paper read via text extraction (figures by caption only). |
+| 0 Research analysis and design | done, reviewed | d9db135 | Paper read via text extraction (figures by caption only). AHCT design added on review. |
 | 1 Skeleton and Kafka infrastructure | not started | | |
 | 2 Workloads and consumer scenarios | not started | | |
 | 3 Monitoring and features | not started | | |
@@ -10,8 +10,9 @@
 | 5 LightGBM pipeline | not started | | |
 | 6 Retention controller | not started | | |
 | 7 PCDD | not started | | |
-| 8 Benchmarks | not started | | |
-| 9 Documentation | not started | | |
+| 8 AHCT tiering | not started | | |
+| 9 Benchmarks | not started | | |
+| 10 Documentation | not started | | |
 
 ## Known gaps after Milestone 0
 

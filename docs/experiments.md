@@ -11,14 +11,16 @@ runs that were actually executed, with their configs and raw logs.
 | B2 | Conservative | one topic, 24 h (faithful default, as in the paper) | – | – |
 | B3 | iKafka-style | class topics + routing from LightGBM (F0), +1 slot margin, gate θ = 0.90 | every `R_train` = 3 rounds | – |
 | P | iKafka + PCDD | B3 + PCDD state machine | every 3 rounds **and** on drift | ADWIN |
+| B4 | Static tiering | one tiered topic, 24 h `retention.ms`, fixed hot window swept over {1, 2, 5} rounds | – | – |
+| T | Full system | P + adaptive hot/cold tiering ([tiering.md](tiering.md)) | as P | ADWIN |
 
 B1 is a sweep rather than one value so that the comparison is against the *best* static choice for
 each workload (a Pareto curve of storage vs retrieval success), not a strawman.
 
 ## 2. Identical workload guarantee
 
-One producer process generates each event once and writes it to four namespaces (`b1.*`, `b2.*`,
-`b3.*`, `p.*`). Each namespace has its own consumer groups running the **same schedule** and its own
+One producer process generates each event once and writes it to every configuration's namespace
+(`b1.*`, `b2.*`, `b3.*`, `p.*`, `b4.*`, `t.*`). Each namespace has its own consumer groups running the **same schedule** and its own
 controller. Storage, losses and latency are measured per namespace. Event ids and timestamps are
 identical across namespaces, so per-event outcomes can be compared directly. (B1's sweep values run
 as separate namespaces `b1-1`, `b1-2`, … in the same run.)
@@ -52,6 +54,7 @@ Collected per run:
 * training runs → count, wall time, metrics (MAE, RMSE, R², safe-coverage, tolerance accuracy)
 * PCDD log → alarms vs ground-truth change points → delay, FP, FN
 * expiry-lag probe per class topic
+* hot/cold bytes, cold-read fraction, tiered read latency, hot→cold lag (tiering.md §4)
 
 ## 6. Hypotheses (to test, not to assume)
 
@@ -61,6 +64,8 @@ Collected per run:
 * H2: on W-paper-int, the gate rejects predictions for intermittent consumers (paper Fig. 8–10).
 * H3: on D2/D3/D5, P has fewer premature losses than B3, at the cost of more fallback time.
 * H4: on D1, P's false-alarm rate is ≤ 1 per 100 stable rounds at the default δ.
+* H6: T matches P on premature losses while using less **hot** storage, mostly during fallback periods
+  (tiering.md §5).
 * H5: on D4, both B3 and P mostly stay on default; P may raise false alarms (measured, reported).
 
 ## 7. Threats to validity (planned mitigations)

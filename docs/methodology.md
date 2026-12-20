@@ -148,3 +148,4 @@ Policy switches at round boundaries only.
 | Fallback time | fraction of wall time the namespace routed all cells to default | audit log |
 | Training / retraining | count and wall time per training run | controller |
 | Drift delay, FP, FN | see [innovation.md](innovation.md) §6 | PCDD log vs workload ground truth |
+| Hot/cold bytes, cold-read fraction, tiered latency | see [tiering.md](tiering.md) §4 | log dirs, remote store, consumers |
