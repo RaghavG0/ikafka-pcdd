@@ -1,0 +1,59 @@
+# --- Secrets and local configuration (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+config.local.*
+*.local.yaml
+
+# --- Go ---
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# --- Data, runs and artefacts (regenerate locally; only small samples are committed) ---
+ml/data/raw/
+ml/data/processed/
+ml/artifacts/
+experiments/runs/
+experiments/results/raw/
+*.parquet
+*.jsonl
+*.jsonl.gz
+*.log
+# keep tiny, explicitly named fixtures
+!tests/**/fixtures/**
+
+# --- Model binaries (only small reference models are committed explicitly) ---
+*.txt.model
+*.lgb
+*.pkl
+*.joblib
+
+# --- Docker volumes / local state ---
+.data/
+kafka-data/
+
+# --- OS / editors ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
