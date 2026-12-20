@@ -3,7 +3,7 @@
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | 0 Research analysis and design | done, reviewed | d9db135 | Paper read via text extraction (figures by caption only). AHCT design added on review. |
-| 1 Skeleton and Kafka infrastructure | not started | | |
+| 1 Skeleton and Kafka infrastructure | done, awaiting review | see git log | Kafka 4.4.0 KRaft + tiered storage; 20 unit + 5 integration tests pass. |
 | 2 Workloads and consumer scenarios | not started | | |
 | 3 Monitoring and features | not started | | |
 | 4 FFT periodicity | not started | | |
@@ -18,4 +18,14 @@
 
 * The paper's "accuracy" is undefined; our gate uses safe-coverage (docs/paper_analysis.md §11).
 * Segment settings `3 × 10^4` ms and `2^23` bytes are reconstructed from extracted text.
-* Kafka 4.4.0 image tag and franz-go/kadm Go toolchain requirement to be verified in Milestone 1.
+* Resolved in M1: `apache/kafka:4.4.0` works; `kadm` v1.20.1 needs Go 1.26 (auto-downloaded toolchain).
+
+## Notes from Milestone 1
+
+* Tiered storage on Kafka 4.4.0 with the Aiven plugin 1.2.1 works end to end in our test (upload,
+  local deletion, cold read), although the plugin's own integration tests target Kafka 4.1.
+* In the tiering smoke test the whole log moved to the cold tier (local log start = log end), because
+  with `segment.ms=5000` the active segment also rolls and becomes eligible. Expected for a 1 s hot
+  window; the hot/cold lag is measured properly in Milestone 8.
+* The broker prints three `[cds]` JVM warnings at start-up (class-data-sharing archive mismatch). They
+  come from the JVM inside the image, do not affect Kafka, and are ignored.

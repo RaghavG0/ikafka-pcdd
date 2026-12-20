@@ -1,0 +1,20 @@
+# Scaled development profile: 15 s slots (75 s rounds) so experiments run
+# 4x faster than the paper's 60 s slots. Results from this profile are always
+# labelled "scaled".
+time:
+  slot_seconds: 15
+  slots_per_round: 5
+producer:
+  rate_per_second: 5
+  seed: 42
+topics:
+  prefix: ikafka
+  default:
+    retention_ms: 86400000   # 24 h, the paper's default baseline
+    segment_ms: 5000
+    segment_bytes: 1048576   # Kafka 4.x minimum
+    remote_storage: false
+    local_retention_ms: -2
+log:
+  level: info
+  format: json

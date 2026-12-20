@@ -1,0 +1,15 @@
+# Faithful profile: 60 s slots and 5-slot rounds, as in the iKafka paper.
+time:
+  slot_seconds: 60
+  slots_per_round: 5
+producer:
+  rate_per_second: 5
+  seed: 42
+topics:
+  prefix: ikafka
+  default:
+    retention_ms: 86400000   # 24 h, the paper's default baseline
+    segment_ms: 15000
+    segment_bytes: 1048576
+    remote_storage: false
+    local_retention_ms: -2

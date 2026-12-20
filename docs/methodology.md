@@ -21,7 +21,7 @@ Results always state which profile produced them.
 
 Seven producers (CO, NO₂, O₃, PM10, PM2.5, SO₂, VOCs), rate `λ` events/s each (default 5/s, paper used
 ≈167/s). Values from a seeded per-sensor random walk with a daily-like sinusoid, so payloads are
-realistic but irrelevant to retention. Each event carries `event_id` (UUIDv7), `sensor_id`,
+realistic but irrelevant to retention. Each event carries `event_id` (deterministic: `<type>-<run start ns>-<seq>`, so reruns are comparable), `sensor_id`,
 `event_type`, `value`, `produced_at` (ns), `seq` (per sensor), `round`, `slot`.
 
 ### 2.2 Paper scenarios (faithful)
