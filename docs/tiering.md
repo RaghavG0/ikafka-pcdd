@@ -128,3 +128,36 @@ fraction.
   object storage would be. We report it as measured and do not extrapolate to S3.
 * Tiering granularity is the segment, exactly like retention.
 * Topic-level hot windows: cells with very different access ages that share a class get the maximum.
+
+## 7. Implementation notes (Milestone 8)
+
+What was built (`internal/policy/tiering.go`) and where it differs from the
+design above:
+
+* Hot windows are recomputed at slot 1 of every round from the revisit ages
+  of rounds `[round − H − train_window, round − 1]` for the cells currently
+  routed to each class. A changed value is applied with
+  `IncrementalAlterConfigs` (`local.retention.ms` only) and audited with the
+  sample counts.
+* The default class uses the fixed `default_hot_slots` (5 slots = 1 round),
+  set at topic creation.
+* **Degraded mode differs from §3.4:** if the alter call fails (broker
+  unreachable), AHCT records the error and marks itself `degraded`; the
+  previous hot window stays in force. It does not try to set `−2`, because
+  that would need the same unreachable broker. Retention routing is never
+  affected (unit test `TestAHCTKafkaDownDegradesWithoutChangingRouting`).
+* Live test (`go test -tags integration -run AHCT ./internal/policy/`): 30
+  revisits at age 6 s on a cell routed to the 8-slot class set that class's
+  `local.retention.ms` to 15 000 (q90 = 6 s → 2 slots + 1 margin), left
+  `retention.ms` at 40 000 and the default class at 25 000.
+* Cold bytes are measured by walking the plugin's directory. The layout,
+  observed on Kafka 4.4 with plugin 1.2.1, is
+  `<root>/<topic>-<topic id>/<partition>/<offset>-<uuid>.{log,indexes,rsm-manifest}`
+  (unit test `TestRemoteBytesMatchesNamespacePrefix`).
+* Cold reads are counted per request (offset below the local log start
+  offset at read time); hot vs cold latency is split by whether a request
+  touched the cold tier.
+* Not implemented: the cost-aware variant (§3.2), a B4 hot-window sweep (B4
+  uses one fixed window of 5 slots), and a separate hot→cold lag
+  measurement.
+

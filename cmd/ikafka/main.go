@@ -71,6 +71,9 @@ func run() error {
 				CooldownRounds: cfg.CooldownRounds,
 			}, c.NS().Mon)
 		}
+		if spec.AdaptiveTier {
+			c.Tier = policy.NewAHCT(c)
+		}
 	})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
