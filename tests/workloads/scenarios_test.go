@@ -143,6 +143,37 @@ func TestPaperScenariosRevisitExpectedEvents(t *testing.T) {
 	}
 	t.Logf("verified requests per group: %v", checked)
 
+	// Labels: retention = last revisit - production, bounded by each pattern.
+	labels := readCSV(t, filepath.Join(dir, "labels.csv"))
+	slotS := cfg.SlotSeconds
+	maxFull := 0.0
+	for _, l := range labels {
+		v, _ := strconv.ParseFloat(l["label_s"], 64)
+		rev := l["revisited"] == "1"
+		switch l["group"] {
+		case "regular":
+			// read once, one slot later (at slot start + 10%): age < 2 slots
+			if rev && (v <= 0 || v > 2*slotS) {
+				t.Errorf("regular label %.2fs out of (0, %.0f]", v, 2*slotS)
+			}
+		case "certain_key":
+			if l["event_type"] != "PM2.5" && rev {
+				t.Errorf("certain_key revisited a %s event", l["event_type"])
+			}
+		case "full":
+			if l["slot"] == "1" && v > maxFull {
+				maxFull = v
+			}
+		}
+		if !rev && v != 0 {
+			t.Errorf("non-revisited event has label %v", v)
+		}
+	}
+	// Slot-1 events are last re-read at the start of slot 5: about 4 slots old.
+	if maxFull < 3*slotS || maxFull > 4.5*slotS {
+		t.Errorf("full: max slot-1 retention %.2fs, expected about %.0fs", maxFull, 4*slotS)
+	}
+
 	var b1 bench.Result
 	for _, r := range results {
 		if r.Namespace == "b1-1" {

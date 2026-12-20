@@ -1,0 +1,9 @@
+# CPU-only analytics stack (versions verified 2026-12-20)
+numpy>=2.0
+pandas>=2.2
+scipy>=1.13
+lightgbm>=4.5
+river>=0.22
+matplotlib>=3.8
+pytest>=8.0
+pyyaml>=6.0

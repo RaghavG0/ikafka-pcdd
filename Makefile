@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 CONFIG ?= configs/dev.yaml
 
-.PHONY: help up down clean logs ps build test test-integration test-all lint produce consume-range consume-rt
+.PHONY: help up down clean logs ps build test test-integration test-all lint produce consume-range consume-rt run ml-setup ml-test
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -52,3 +52,9 @@ consume-rt: ## real-time group consumer, stop after 140 records
 
 run: ## run one experiment: make run BENCH=experiments/configs/paper.yaml WL=experiments/workloads/w_paper.yaml
 	go run ./cmd/ikafka -bench $(BENCH) -workload $(WL) -seed $(or $(SEED),42)
+
+ml-setup: ## create .venv and install the Python analytics stack (CPU only)
+	python3 -m venv .venv && .venv/bin/pip install -q -r ml/requirements.txt
+
+ml-test: ## Python unit tests
+	.venv/bin/python -m pytest -q ml/tests

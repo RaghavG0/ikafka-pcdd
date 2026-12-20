@@ -21,6 +21,7 @@ import (
 	"github.com/RaghavG0/ikafka-pcdd/internal/consumer"
 	"github.com/RaghavG0/ikafka-pcdd/internal/event"
 	"github.com/RaghavG0/ikafka-pcdd/internal/kafka"
+	"github.com/RaghavG0/ikafka-pcdd/internal/monitoring"
 	"github.com/RaghavG0/ikafka-pcdd/internal/producer"
 	"github.com/RaghavG0/ikafka-pcdd/internal/workload"
 )
@@ -44,6 +45,7 @@ type Namespace struct {
 	RT     *consumer.RealTime
 	BT     *consumer.Backtracker
 	Sinks  consumer.MultiSink
+	Mon    *monitoring.Monitor
 
 	mu       sync.Mutex
 	reqs     []consumer.RequestLog
@@ -155,8 +157,9 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 	// Build namespaces.
 	var nss []*Namespace
 	for _, spec := range cfg.Namespaces {
-		ns := &Namespace{Spec: spec, Prefix: runID + "." + spec.Name, Index: consumer.NewIndex()}
-		ns.Sinks = consumer.MultiSink{csvSink, ns}
+		ns := &Namespace{Spec: spec, Prefix: runID + "." + spec.Name, Index: consumer.NewIndex(),
+			Mon: monitoring.New(spec.Name, start, cfg.Slot(), cfg.SlotsPerRound)}
+		ns.Sinks = consumer.MultiSink{csvSink, ns, ns.Mon}
 		var p Policy
 		switch spec.Kind {
 		case KindStatic:
@@ -266,6 +269,20 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 		return runDir, nil, err
 	}
 
+	// Reference labels (all events, all groups) from the first namespace that
+	// never deletes data, else the first namespace. Events from the last
+	// label_horizon_rounds rounds are right-censored by the end of the run.
+	ref := nss[0]
+	for _, ns := range nss {
+		if ns.Spec.Kind == KindStatic && ns.Spec.RetentionMs >= cfg.DefaultRetentionMs {
+			ref = ns
+			break
+		}
+	}
+	if err := writeLabels(filepath.Join(runDir, "labels.csv"), ref, wl.GroupNames()); err != nil {
+		log.Warn("write labels", "err", err)
+	}
+
 	results := make([]Result, 0, len(nss))
 	for _, ns := range nss {
 		results = append(results, ns.result())
@@ -274,6 +291,15 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 		return runDir, results, err
 	}
 	return runDir, results, ctx.Err()
+}
+
+func writeLabels(path string, ns *Namespace, groups []string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return monitoring.WriteLabels(f, ns.Mon.Labels(time.Now(), 0, groups))
 }
 
 func (n *Namespace) result() Result {
