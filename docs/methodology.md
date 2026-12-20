@@ -1,6 +1,6 @@
 # Methodology
 
-Status: **design (Milestone 0)**. Defines exactly what each later milestone computes, so results can
+Status: **design written in Milestone 0, implemented in Milestones 2–9.** Deviations are listed in [architecture.md](architecture.md) §8 and in the per-milestone result READMEs under `experiments/results/`. Defines exactly what each later milestone computes, so results can
 be checked against these definitions. Paper references point to [paper_analysis.md](paper_analysis.md).
 
 ## 1. Time model

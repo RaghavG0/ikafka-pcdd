@@ -1,7 +1,9 @@
 # Experiment design
 
-Status: **design (Milestone 0)**. No results exist yet. Results will be added in Milestone 8 only from
-runs that were actually executed, with their configs and raw logs.
+Status: **design written in Milestone 0.** The benchmark was run in Milestone 9; how to run it is in
+[experiment_guide.md](experiment_guide.md) and the measured results are in [results.md](results.md).
+Differences from this design: 3 seeds instead of 5, 32 rounds per run, an added ADWIN-only ablation
+(PA), and B4 uses one fixed hot window (5 slots) instead of a sweep.
 
 ## 1. Configurations
 

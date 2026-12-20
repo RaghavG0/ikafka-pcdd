@@ -1,6 +1,6 @@
 # Extension 2: Adaptive Hot/Cold Tiering (AHCT)
 
-Status: **design (added after Milestone 0 review, 2026-12-20)**. Requested by the project owner as a
+Status: **designed after the Milestone 0 review, implemented in Milestone 8** (see §7 for what differs). Requested by the project owner as a
 second extension, alongside [PCDD](innovation.md). Like PCDD, this is an engineering extension, not a
 claim of novel research: Kafka tiered storage (KIP-405) and access-based tiering are established ideas.
 What is ours is driving Kafka's hot/cold boundary per retention class from the observed revisit

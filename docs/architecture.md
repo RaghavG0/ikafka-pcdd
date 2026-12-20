@@ -1,195 +1,203 @@
 # Architecture
 
-Status: **design (Milestone 0, amended for the tiering extension)**. Implementation status is in
-[progress.md](progress.md).
+This describes the system **as implemented** (Milestones 1–9). Where the
+implementation differs from the Milestone 0 design, §8 says how and why.
 
 ## 1. Design goals
 
-1. Faithful to iKafka where the paper is specific; explicit where we adapt (see
-   [paper_analysis.md](paper_analysis.md) §16–17).
+1. Faithful to iKafka where the paper is specific; explicit where we adapt
+   ([paper_analysis.md](paper_analysis.md)).
 2. Stock Apache Kafka only: no broker changes, no custom storage layer.
 3. Never shorten retention for data that was written under a longer promise.
-4. Safe by default: if Kafka, the model, the monitor or the drift detector is unavailable or unsure,
-   events go to the conservative default class.
-5. Small: four Go binaries, one Python package, one Kafka broker in Docker Compose.
+4. Safe by default: if the model, the trainer, the drift detector or the
+   tiering call fails or is unsure, events go to the conservative default class.
+5. Small: one experiment binary, one Python package, one broker in Docker Compose.
 
 ## 2. Kafka retention semantics that shape the design
 
-Verified against the Kafka 4.3 topic-config documentation and KIP-1030 (Dec 2026):
-
-| Fact | Consequence for us |
+| Fact | Consequence |
 |---|---|
-| `retention.ms` deletes whole **closed segments** whose newest record timestamp is older than the limit; retention can also trigger a roll of the active segment. | Expiry is per segment, not per record. A record is never deleted *before* `timestamp + retention.ms`, but may live up to about `retention.ms + segment.ms + log.retention.check.interval.ms`. We use small `segment.ms` and measure the real lag. |
-| `segment.bytes` minimum is 1 MiB in Kafka 4.x; `segment.ms` minimum is 1 ms in 4.x (1 min planned for 5.0). | Segment rolling by time is our granularity knob. Like the paper (`segment.ms` ≈ 30 s), both our profiles use sub-minute segments, which Kafka 4.x allows; we pin a 4.x broker. |
-| `file.delete.delay.ms` (default 60 s) delays the *file* delete after the log start offset moves. | Reads fail as soon as the log start offset moves; disk bytes drop up to 60 s later. Storage metrics must account for this (we set it low in experiments). |
-| `retention.ms` is a dynamic topic config (IncrementalAlterConfigs). Lowering it applies **immediately to data already in the topic**. | Changing one topic's retention up and down per prediction can delete data that was promised longer. We do not do that (§4). |
-| `message.timestamp.type` can be `CreateTime` or `LogAppendTime`. | Class topics use `LogAppendTime` so retention is measured on the broker clock, independent of producer clock skew (the paper attributes C4 errors partly to producer timestamps). The production timestamp is still carried in the payload for labels. |
-| There is no per-record TTL in Kafka. `DeleteRecords` can only truncate a partition **prefix**. | Per-event retention is impossible without a separate store. We approximate it with **retention-class topics** (the paper's approach). We do not claim per-message retention. |
+| `retention.ms` deletes whole **closed segments** whose newest timestamp is older than the limit. | Expiry is per segment. A record is never deleted before `timestamp + retention.ms`, but can live longer. Measured lag on our broker: 2.1–4.1 s after a 10 s retention (`tests/integration/expiry_test.go`). |
+| Lowering `retention.ms` applies **immediately to data already in the topic**. | We never lower a topic's retention. Classes are fixed; the policy only changes where *new* events go (§4). |
+| There is no per-record TTL; `DeleteRecords` only truncates a prefix. | Per-event retention is approximated with retention-class topics, as in the paper. We do not claim per-message retention. |
+| `segment.ms` may be below one minute in Kafka 4.x; `segment.bytes` ≥ 1 MiB. | Class topics and tiered topics use 1 s segments; untiered 24 h topics use 60 s segments to save file handles (`bench.Config.SegmentMsFor`). |
+| `message.timestamp.type=LogAppendTime` | Retention is measured on the broker clock. |
+| Lowering `local.retention.ms` on a tiered topic only moves closed segments to the remote tier; reads below the local log start are served from remote. | The hot window can be changed in place safely; AHCT does exactly that (§5). |
 
-## 3. Component overview
+## 3. Components
 
 ```
-                         ┌──────────────────────────── Kafka (KRaft, 1 broker) ───────────────────────────┐
-                         │                                                                               │
- ┌───────────┐ events    │  ikafka.events.c01 … c24  (retention-class topics, fixed retention each)        │
- │ producer  │──────────▶│  ikafka.events.default    (conservative default class)                         │
- │ (Go)      │ manifest  │  ikafka.produced          (ground-truth manifest: id, slot, topic, offset)     │
- │ 7 sensors │──────────▶│  ikafka.offset-index      (written by real-time consumer)                       │
- └─────▲─────┘           │  ikafka.access            (one record per event a consumer actually uses)      │
-       │ routing table   │  ikafka.policy            (compacted: current routing table + version)         │
-       └─────────────────│  ikafka.drift             (drift state changes)                                 │
-                         └───────▲───────────────────────▲──────────────────────────▲──────────────────────┘
-                                 │ read/seek             │ consume                  │ Admin API (kadm)
-                     ┌───────────┴──────────┐  ┌─────────┴──────────┐   ┌───────────┴────────────────┐
-                     │ consumers (Go)       │  │ monitor (Go)       │   │ controller (Go)            │
-                     │ rt + 4 backtracking  │  │ labels, features,  │   │ classes, safety margin,    │
-                     │ groups, access log   │  │ time series, PCDD  │   │ gate, drift fallback,      │
-                     └──────────────────────┘  │ ADWIN              │   │ routing, audit, /status,   │
-                                               └─────────┬──────────┘   │ storage sampler            │
-                                                         │ datasets     └───────────┬────────────────┘
-                                                         ▼                          │ exec: train / predict
-                                               ┌──────────────────────────────────────────────┐
-                                               │ ml/ (Python): FFT periodicity, LightGBM,     │
-                                               │ evaluation, safeguard, predictions.json      │
-                                               └──────────────────────────────────────────────┘
+                    experiment runner (cmd/ikafka, internal/bench), one process per run
+ ┌───────────────────────────────────────────────────────────────────────────────────────┐
+ │  producer ──fan-out──▶ every namespace: Policy.Route(event) → topic                     │
+ │     (7 sensors,           b2:  <run>.b2.events.static                (24 h)             │
+ │      seeded)              b3:  <run>.b3.events.c01 … c24, .default   (classes)          │
+ │                           t:   same, tiered (local.retention.ms per class)              │
+ │                                                                                         │
+ │  per namespace:                                                                         │
+ │    real-time consumer (group, regex) ──▶ offset index (round, slot, type) → offsets     │
+ │    backtracker (4–5 groups from the workload file) ──seek/read──▶ Kafka                 │
+ │         │ access / miss / request records                                               │
+ │         ▼                                                                               │
+ │    monitor: labels R_g(e), slot series, revisit ages ──▶ controller (adaptive ns only)  │
+ │                                                          │ snapshot CSV                 │
+ │    storage sampler: DescribeAllLogDirs (hot) + remote dir walk (cold) → storage.csv     │
+ └──────────────────────────────────────────────────────────┼──────────────────────────────┘
+                                                            ▼ subprocess, file contract
+                                    ml/ (Python): features, FFT periodicity, LightGBM,
+                                    validation metrics → predictions.json
+                                                            │
+             Kafka 4.4.0 (KRaft, 1 broker, Docker) ◀────────┘ kadm: CreateTopics,
+             + Aiven tiered storage (filesystem cold tier)        IncrementalAlterConfigs
 ```
 
-### 3.1 Producer (`cmd/producer`, Go)
+### 3.1 Producer (`internal/producer`)
 
-* One goroutine per variable (CO, NO₂, O₃, PM10, PM2.5, SO₂, VOCs); seeded RNG per sensor so runs
-  are repeatable; configurable rate and value distribution.
-* Event: `event_id, sensor_id, event_type, value, produced_at, seq, round, slot` (+ Kafka topic,
-  partition, offset recorded from the produce result).
-* For each event it looks up the **routing table** for `(slot-in-round, event_type)` and writes to that
-  class topic. Unknown cell, stale table or no table → `ikafka.events.default`.
-* After the broker acknowledges, writes a manifest record to `ikafka.produced` (ground truth for loss
-  detection).
-* Policy changes take effect only at a **round boundary**, never mid-round.
+Seeded value generator per variable (CO, NO2, O3, PM10, PM2.5, SO2, VOCs),
+configurable rate. Each event carries `event_id, type, value, produced_at,
+round, slot`. The router returns one topic per namespace, so every
+configuration receives the identical event stream.
 
-### 3.2 Consumers (`cmd/consumer`, Go, franz-go)
+### 3.2 Consumers (`internal/consumer`)
 
-* **Real-time consumer** (group `rt`): reads all class topics as data arrives; per slot it publishes the
-  offset range per `(topic, partition)` and per variable to `ikafka.offset-index` (the paper's
-  "beginning and ending offset for each minute").
-* **Backtracking consumers**, one group each: `full`, `certain-part`, `regular`, `certain-key`. A
-  schedule (from workload config) says *when* to revisit and *which window/keys*. They look up offsets
-  in the index and use `seek` (direct partition assignment, no group rebalancing for revisits).
-* **Access instrumentation:** every event a consumer's logic uses produces an access record:
-  `group, topic, partition, offset, event_id, event_type, produced_at, accessed_at, kind (realtime |
-  revisit), revisit_request_id, round, slot`. A requested event that is no longer in the log
-  (offset < log start offset) produces a `miss` record. Committed offsets are not used for this.
+* **Real-time** group consumer per namespace (regex over the namespace's
+  topics). Builds the offset index: for each `(round, slot, type)` the
+  `(topic, partition, offset)` of every event. This is the paper's "beginning
+  and ending offset for each minute".
+* **Backtracker**: for each request of the workload (group, window, keys),
+  looks up offsets in the index and reads them with `ReadRange` (direct
+  partition assignment and seek). Offsets below the log start offset are
+  **misses** (the data was deleted before it was needed). Offsets below the
+  *local* log start offset are **cold** reads.
+* Every used event produces an access record; every request produces a
+  request record (latency, hits, misses, cold, max age).
 
-### 3.3 Monitor (`cmd/monitor`, Go)
+### 3.3 Workloads (`internal/workload`, `experiments/workloads/*.yaml`)
 
-* Consumes `ikafka.produced` and `ikafka.access`.
-* Maintains per-event last access per group; finalises a label once the event is older than the label
-  horizon *H* (right-censoring guard, see methodology.md §3).
-* Writes training records (per event and per `(group, round, slot, type)` aggregate) to
-  `ml/data/processed/` as Parquet/CSV.
-* Builds the per-group revisit time series used by FFT.
-* Hosts **PCDD**: per-group ADWIN detectors over phase-normalised access residuals; publishes state
-  changes to `ikafka.drift` (see [innovation.md](innovation.md)).
+Declarative rules per consumer group and phase: `since_round_start` (the
+paper's full revisit), `window` (slots, lookback, keys, rounds-in-cycle,
+every-n-rounds), `random` (seeded). Change points are recorded in the file
+and used only by the analysis, never by the detector.
 
-### 3.4 ML pipeline (`ml/`, Python)
+### 3.4 Monitor (`internal/monitoring`)
 
-* `periodicity/`: FFT + peak detection per group on observed series.
-* `training/`: LightGBM regression, chronological split, fixed seeds, saved model + metadata.
-* `evaluation/`: MAE, RMSE, R², error distribution, safe-coverage, tolerance accuracy.
-* `inference/`: produces `predictions.json` (the Go contract, below).
-* Run by the controller as a subprocess (`python -m ml.training.train …`, `python -m
-  ml.inference.predict …`) on a schedule or on a drift trigger. No always-on Python service.
+Per event and group: last revisit time. Label `R_g(e)` = last revisit or miss
+− production time, 0 if never revisited. Labels are **final** only once the
+event is older than the horizon H (4 rounds), which prevents right-censored
+labels and future information from entering training. It also keeps per-slot
+request counts and maximum lookback (PCDD input) and revisit ages per cell
+(AHCT input).
 
-**Why a file contract instead of in-Go LightGBM inference or an HTTP model server:** the features are
-discrete `(group, slot, type, history)` cells, so the model's whole output for the next round is a
-small table. Exporting that table is simpler, auditable, and lets the controller keep running when
-Python fails (it just keeps the last approved table or falls back).
+### 3.5 ML pipeline (`ml/`)
 
-`predictions.json` (versioned contract):
+* `preprocessing/features.py`: F0 (slot, type) and F1 (+ lagged cell means
+  from rounds ≤ r − 1 − H), with an explicit leakage assertion.
+* `periodicity/fft.py`: FFT proposes, ACF verifies, shuffle test for
+  significance, time-domain peak spacing as a second estimate.
+* `training/train.py`: one LightGBM regressor per group on the last train
+  window, chronological validation on the next rounds, writes
+  `predictions.json` atomically. Exit code 3 = not enough final data.
+* `evaluation/`: metrics (MAE, RMSE, R², safe-coverage, tolerance accuracy)
+  and the offline evaluation used in Milestone 5.
 
-```json
-{
-  "schema_version": 1,
-  "model_id": "lgbm-2026-12-20T10:05:00Z-seed42",
-  "trained_on_rounds": [1, 8], "validated_on_round": 9,
-  "slot_seconds": 60, "slots_per_round": 5,
-  "metrics": {"safe_coverage": 0.97, "tolerance_acc": 0.91, "mae_s": 12.4, "rmse_s": 20.1, "r2": 0.88},
-  "groups": {
-    "full": {"period_s": 300, "periodic": true,
-             "cells": [{"slot": 1, "type": "PM2.5", "pred_retention_s": 238.0}, "…"]}
-  }
-}
-```
+**File contract instead of a model server:** the model's output for the next
+round is a small table (cells × groups). Exporting it keeps Python off the hot
+path and lets the controller keep working, on the default class, when Python
+fails.
 
-### 3.5 Controller (`cmd/controller`, Go, `kadm`)
+### 3.6 Controller (`internal/policy/adaptive.go`)
 
-Loop per round boundary:
+At every slot start (`OnSlot`):
 
-1. Read latest `predictions.json` and PCDD state.
-2. **Gate:** model metrics ≥ threshold (safe-coverage, default 0.90) and no group in drift/cold-start.
-   Otherwise → every cell to the default class.
-3. For each cell: `required = max_g(pred_g) + margin` (default margin = 1 slot, as in the paper), then
-   pick the **smallest class ≥ required**.
-4. Publish the routing table (versioned) to `ikafka.policy`; append to the audit log.
-5. **AHCT** ([tiering.md](tiering.md)): set each class topic's `local.retention.ms` (hot window) from
-   the revisit-age quantiles, through `IncrementalAlterConfigs`. Lowering a hot window is safe (data
-   moves to cold, nothing is deleted), so this one knob is changed in place.
-6. Every N seconds sample on-disk bytes per topic via `DescribeLogDirs` (storage metric) and verify
-   class topic configs via `DescribeConfigs` (detect manual tampering).
+1. PCDD (if enabled) is fed the finished slots and says whether adaptive
+   retention is allowed. If not, routing switches to the default class
+   **immediately, mid-round**.
+2. At slot 1 of each round: launch a retrain when due (every 3 rounds, or
+   every round during a drift episode, on post-drift rounds only), apply a
+   finished model (gate), then decide the routing:
+   * no model → default; model older than 6 rounds → default;
+     drift episode open → default;
+   * otherwise per cell: `required = max_g ceil(pred_g / S) + margin` slots,
+     class = smallest class ≥ required. Cells of a group that failed the gate
+     are pinned to the default class.
+3. AHCT (if enabled) recomputes hot windows.
 
-HTTP: `GET /status` (gate state, drift state per group, model id, routing version), `GET /policy`,
-`GET /audit?since=`, `GET /healthz`, `GET /metrics` (Prometheus text format; Prometheus/Grafana
-optional, not required).
+Every decision (retrain, gate, policy, drift_pending, tier, tier_error) is
+appended to `<run>/<ns>/audit.jsonl`.
 
-## 4. Retention-policy mapping (the key engineering decision)
+**Gate (the accuracy safeguard):** per group, model status ok, at least 20
+revisited validation events, and safe-coverage ≥ 0.90, where safe-coverage
+is the share of revisited validation events with
+`(ceil(pred/S) + margin) · S ≥ actual`. A group with no revisits passes
+(nothing to protect).
 
-**Options considered**
+### 3.7 PCDD (`internal/drift`)
 
-| Option | How | Problem |
-|---|---|---|
-| A. One topic per data category, alter its `retention.ms` per prediction | Admin API `IncrementalAlterConfigs` | Lowering retention retroactively deletes data written under a longer promise. Unsafe. |
-| B. `DeleteRecords` watermarks per partition | Controller truncates the prefix when the oldest record expires | Only prefix deletion; a short-lived record behind a long-lived one blocks it. Non-paper. |
-| C. External per-event store (e.g. object store + TTL) | Separate storage layer | Not Kafka retention any more; out of scope. |
-| **D. Fixed retention-class topics + routing (chosen)** | Classes are created once with fixed `retention.ms`; the policy decides *which class new events go to* | Shortening only affects new data, so it is safe. Matches the paper's 1–5 min topics. Costs: more topics, consumers read several topics, rounding up to the next class. |
+Exact-window ADWIN (cut rule as in MOA/river, cross-checked against river
+0.27) on two residual streams per group: request count and maximum lookback
+per slot, normalised against a phase profile of the model's training
+window. Plus two direct checks: **novelty** (a lookback beyond the largest
+seen in the reference window, with tolerance) and **unseen group**. Details
+and state machine: [innovation.md](innovation.md).
 
-**Class ladder** (configurable, in slots): `1, 2, 3, 4, 5, 8, 12, 24`, plus `default` (24 h in the
-faithful profile, matching the paper's baseline). Each class topic: `cleanup.policy=delete`,
-`retention.ms = class`, `segment.ms = 1 slot / 4`, `segment.bytes = 1 MiB`,
-`message.timestamp.type=LogAppendTime`, 1 partition (faithful profile).
+### 3.8 AHCT (`internal/policy/tiering.go`)
 
-**Admin API use:** create/verify classes (`CreateTopics`, `DescribeConfigs`), raise a class's
-retention when a configuration asks for it (`IncrementalAlterConfigs`, increase-only), never lower a
-class that has data; static baselines B1/B2 set their single topic's retention with the same API.
+Per class topic: hot window = 0.9-quantile of the revisit ages of the cells
+routed to it, plus one slot, clamped to [1 slot, class retention]; fewer than
+20 samples → no tiering for that class. The default class keeps a fixed hot
+window (`default_hot_slots`). Applied with `IncrementalAlterConfigs` on
+`local.retention.ms` only. Details: [tiering.md](tiering.md).
 
-**Invariant (tested):** for every produced event, `class_retention(event) ≥ predicted + margin` at the
-time it was written, or the event went to `default`. A lowered prediction never moves existing data.
+## 4. Retention-policy mapping
 
-## 5. Failure behaviour
+| Option | Problem |
+|---|---|
+| Alter one topic's `retention.ms` per prediction | Lowering it deletes data written under a longer promise. |
+| `DeleteRecords` watermarks | Prefix only; a long-lived record blocks short-lived ones behind it. |
+| External per-event store | Not Kafka retention any more. |
+| **Fixed retention-class topics + routing (chosen)** | Shortening only affects new data. Costs: more topics, multi-topic reads, rounding up to the next class. |
+
+Class ladder (slots): `1, 2, 3, 4, 5, 8, 12, 16, 24`, plus `default` (24 h).
+The routing table is immutable and swapped atomically, so the producer always
+sees a consistent version.
+
+## 5. Failure behaviour (tested where marked)
 
 | Failure | Behaviour |
 |---|---|
-| Tiered storage unavailable | Affected classes set to all-hot (`local.retention.ms=-2`); `/status` shows `tiering: degraded`. Deletion policy unaffected. |
-| Kafka unavailable | Producers/consumers retry with backoff and log; controller marks status `degraded`, publishes nothing; on recovery it republishes the last approved table only if still valid, else default. |
-| `predictions.json` missing, stale (older than K rounds) or schema-invalid | Default class for all cells. |
-| Training/prediction subprocess fails | Keep the previous approved table if its validation is still within age limit; otherwise default. |
-| Monitor/PCDD down (no heartbeat on `ikafka.drift`) | Controller treats drift state as unknown → default. |
-| Producer cannot read `ikafka.policy` | Uses the last table for at most K rounds, then default. |
+| No model yet | Default class for all cells (unit test). |
+| Trainer cannot start or crashes | Error audited, previous model kept while younger than 6 rounds, else default (unit test). |
+| Model older than 6 rounds | Default (unit test). |
+| Gate fails for a group | That group's cells pinned to default (unit test). |
+| Drift alarm | Default immediately, mid-round; only a model trained entirely on post-drift rounds can close the episode (unit tests, live run). |
+| Kafka unreachable during tiering | AHCT records errors, marks itself degraded; retention routing unchanged (unit test). |
+| Kafka unreachable at start | The run fails fast in `WaitReady`/topic creation. |
+| Kafka unreachable mid-run | Producer and consumers retry (franz-go); requests that fail are logged with their error. Nothing can be deleted early, because deletion only happens inside the broker. Not separately tested. |
 
 ## 6. Benchmark layout
 
-To give all four configurations an **identical workload**, one producer run fans each event out to four
-namespaces (`b1.`, `b2.`, `b3.`, `pcdd.`), each with its own class topics, consumers and controller
-state. Storage is measured per namespace. Details in [experiments.md](experiments.md).
+One producer fans each event out to every namespace (`b1-N`, `b2`, `b3`, `pa`,
+`p`, `b4`, `t`), each with its own topics, consumers, monitor and controller.
+Storage is sampled per namespace every ~1.25 s. See
+[experiment_guide.md](experiment_guide.md) and [results.md](results.md).
 
-## 7. Technology choices (verified 2026-12-20)
+## 7. Technology choices
 
 | Need | Choice | Why |
 |---|---|---|
-| Broker | Apache Kafka **4.4.0** (`apache/kafka` image), KRaft single node | Latest release on Maven Central; KRaft removes ZooKeeper. |
-| Tiered storage | Aiven `tiered-storage-for-apache-kafka` **1.2.1** (core + filesystem backend), mounted into the broker | Apache Kafka ships no production RemoteStorageManager; this one is Apache-2.0 and maintained. Used by the AHCT extension ([tiering.md](tiering.md)). |
-| Go client + admin | **franz-go** v1.22.x + `kadm` | Pure Go (no cgo/librdkafka, easy on Intel Mac), full admin API (configs, log dirs, offsets). `kadm` currently declares Go 1.26; M1 pins a matching toolchain. |
-| Analytics | Python 3.11+, NumPy, SciPy (`signal.find_peaks`), pandas, pyarrow | Standard, CPU-only. |
-| Model | **LightGBM 4.x** (4.7.0 on PyPI) | As in the paper; fast on CPU. |
-| Drift | ADWIN implemented in Go (~200 lines), cross-checked against **river 0.27** `drift.ADWIN` on shared fixtures | Runs inside the monitor on the live stream; river gives an independent reference. |
-| Metadata storage | Kafka topics + Parquet files | PostgreSQL not needed: the metadata is append-only logs that the monitor already consumes. |
-| Observability | slog JSON logs + `/metrics`; Prometheus/Grafana optional compose profile | Keep the default stack light. |
-| Not used | Kubernetes, Redis, cloud services | No requirement for them. |
+| Broker | Apache Kafka 4.4.0, KRaft single node | Latest release; no ZooKeeper. |
+| Tiered storage | Aiven tiered-storage plugin 1.2.1, filesystem backend | Apache-2.0, maintained; the filesystem backend makes the cold tier inspectable. |
+| Go client | franz-go v1.22.4 + kadm v1.20.1 | Pure Go, full admin API. |
+| Model | LightGBM 4.7 | As in the paper; fast on CPU. |
+| Drift | ADWIN in Go, river 0.27 as reference | Runs in-process on the live stream. |
+| Storage of metadata | Files (CSV, JSON, JSONL) | Append-only, auditable; no database needed. |
+
+## 8. Differences from the Milestone 0 design
+
+| Design (M0) | Implemented | Reason |
+|---|---|---|
+| Separate binaries (producer, consumer, monitor, controller) talking through Kafka topics (`ikafka.access`, `ikafka.policy`, `ikafka.drift`, `ikafka.produced`) | One experiment process per run (`cmd/ikafka`) with in-process components; access logs, labels, policy and audit as files | Benchmarks need several namespaces on an identical stream with exact timing; in-process wiring keeps that deterministic and simple. Event data, retention, deletion and tiering still go through the real broker. `cmd/producer` and `cmd/consumer` remain as stand-alone tools. |
+| `/status` HTTP for the controller | A status server exists in the runner (`status_addr`), disabled in benchmark configs | Parallel runs would clash on the port. |
+| `segment.ms = slot / 4` | 1 s (and 60 s for untiered 24 h topics) | Same intent; fewer files. |
+| PCDD as part of the monitor | PCDD as a guard object attached to the controller | Same inputs (monitor series), simpler wiring. |
+| Per-group scoped fallback option | Namespace-wide fallback only | Class topics are shared between groups. |

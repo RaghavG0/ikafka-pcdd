@@ -1,6 +1,6 @@
 # Extension: Proactive Consumer-Pattern Drift Detection (PCDD)
 
-Status: **design (Milestone 0)**. This is our proposed engineering extension to iKafka. We have not
+Status: **designed in Milestone 0, implemented in Milestone 7** (`internal/drift`; results in `experiments/results/pcdd` and [results.md](results.md)). Implementation differences: exact-window ADWIN (not ADWIN2 buckets), an added novelty check, and namespace-wide fallback only. This is our proposed engineering extension to iKafka. We have not
 done a literature review that would justify calling it novel research; drift detection with ADWIN is
 well established (Bifet & Gavaldà, 2007). What is ours is applying it to consumer access behaviour to
 drive a retention safety fallback in Kafka.
