@@ -166,3 +166,21 @@ func (c Config) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// LongSegmentMs is the segment.ms used for untiered topics whose retention
+// is longer than LongRetentionMs (the 24 h baseline and default classes).
+// Their segments never expire during a run, so 1 s segments would only cost
+// file handles; tiered and short-retention topics keep SegmentMs so that
+// expiry and tiering stay slot-accurate.
+const (
+	LongSegmentMs   = 60_000
+	LongRetentionMs = 10 * 60 * 1000
+)
+
+// SegmentMsFor returns the segment.ms for a topic.
+func (c Config) SegmentMsFor(retentionMs int64, tiered bool) int64 {
+	if !tiered && retentionMs > LongRetentionMs {
+		return max(c.SegmentMs, LongSegmentMs)
+	}
+	return c.SegmentMs
+}

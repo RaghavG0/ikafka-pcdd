@@ -131,6 +131,10 @@ func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.Kafk
 	}
 	env := &Env{Cfg: cfg, Workload: wl, Kafka: kcfg, Client: cl, Admin: adm, Clock: clock,
 		RunDir: runDir, RunID: runID, Seed: seed, Log: log}
+	if err := writeJSON(filepath.Join(runDir, "clock.json"), map[string]any{
+		"start_ns": start.UnixNano(), "slot_seconds": cfg.SlotSeconds, "slots_per_round": cfg.SlotsPerRound}); err != nil {
+		return "", nil, err
+	}
 
 	reqFile, err := os.Create(filepath.Join(runDir, "requests.csv"))
 	if err != nil {
@@ -361,7 +365,7 @@ func newStaticPolicy(ctx context.Context, env *Env, ns *Namespace) (Policy, erro
 	if ns.Spec.RetentionSlots > 0 {
 		ret = int64(ns.Spec.RetentionSlots) * env.Cfg.SlotMs()
 	}
-	spec := config.TopicSpec{RetentionMs: ret, SegmentMs: env.Cfg.SegmentMs,
+	spec := config.TopicSpec{RetentionMs: ret, SegmentMs: env.Cfg.SegmentMsFor(ret, ns.Spec.Tiered),
 		SegmentBytes: config.MinSegmentBytes, LocalRetentionMs: -2}
 	if ns.Spec.Tiered {
 		spec.RemoteStorage = true
@@ -443,4 +447,34 @@ func (s *storageSampler) run(ctx context.Context, every time.Duration) {
 			w.Flush()
 		}
 	}
+}
+
+// DeleteRunTopics deletes every topic of a run (prefix "<runID>.").
+func DeleteRunTopics(ctx context.Context, kcfg config.KafkaConfig, runID string) error {
+	cl, err := kafka.NewClient(kcfg)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	adm := kadm.NewClient(cl)
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	topics, err := adm.ListTopics(ctx)
+	if err != nil {
+		return err
+	}
+	var del []string
+	for _, t := range topics.Names() {
+		if strings.HasPrefix(t, runID+".") {
+			del = append(del, t)
+		}
+	}
+	if len(del) == 0 {
+		return nil
+	}
+	resp, err := adm.DeleteTopics(ctx, del...)
+	if err != nil {
+		return err
+	}
+	return resp.Error()
 }

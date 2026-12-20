@@ -1,0 +1,11 @@
+# Milestone 6 smoke test: adaptive controller (paper-style, no extensions)
+# next to the 24 h static baseline, accelerated clock.
+name: smoke_adaptive
+slot_seconds: 5
+slots_per_round: 5
+rate_per_second: 4
+segment_ms: 1000
+status_addr: ""
+namespaces:
+  - {name: b2, kind: static, retention_ms: 86400000}
+  - {name: b3, kind: adaptive}

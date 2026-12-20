@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/RaghavG0/ikafka-pcdd/internal/bench"
 	"github.com/RaghavG0/ikafka-pcdd/internal/config"
 	"github.com/RaghavG0/ikafka-pcdd/internal/logging"
+	"github.com/RaghavG0/ikafka-pcdd/internal/policy"
 	"github.com/RaghavG0/ikafka-pcdd/internal/workload"
 )
 
@@ -33,6 +35,7 @@ func run() error {
 	seed := flag.Int64("seed", 42, "random seed")
 	rounds := flag.Int("rounds", 0, "override the workload's round count")
 	out := flag.String("out", "experiments/runs", "output directory")
+	cleanup := flag.Bool("cleanup", false, "delete the run's topics (and their cold-tier data) after the results are written")
 	flag.Parse()
 
 	shared, err := config.Load(*kafkaCfg)
@@ -51,6 +54,7 @@ func run() error {
 	if *rounds > 0 {
 		wl.Rounds = *rounds
 	}
+	bench.AdaptiveFactory = policy.New
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dir, results, err := bench.Run(ctx, cfg, wl, shared.Kafka, *seed, *out, log)
@@ -60,5 +64,10 @@ func run() error {
 			"retrieval_success", r.RetrievalSuccess, "p95_ms", r.LatencyP95Ms)
 	}
 	fmt.Println(dir)
+	if *cleanup && dir != "" {
+		if cerr := bench.DeleteRunTopics(context.Background(), shared.Kafka, filepath.Base(dir)); cerr != nil {
+			log.Warn("cleanup", "err", cerr)
+		}
+	}
 	return err
 }
