@@ -1,0 +1,44 @@
+{
+  "adhoc": {
+    "requests": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 41.527848344327666,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.06967755224053886,
+      "p_value": 0.04975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 10.353716830403027,
+      "period_peaks_s": 35.0,
+      "power_ratio": 0.026825354611803246,
+      "p_value": 0.08955223880597014,
+      "n": 95
+    },
+    "expected_s": null
+  },
+  "regular": {
+    "requests": {
+      "periodic": true,
+      "reason": "constant_every_bin",
+      "period_fft_s": null,
+      "period_peaks_s": 5.0,
+      "power_ratio": null,
+      "p_value": null,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 18.321063803021,
+      "period_peaks_s": 55.0,
+      "power_ratio": 0.16810658003272902,
+      "p_value": 0.7213930348258707,
+      "n": 95
+    },
+    "expected_s": 5
+  }
+}

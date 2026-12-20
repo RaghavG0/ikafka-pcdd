@@ -55,9 +55,9 @@ func TestLabelsDefinition(t *testing.T) {
 		label   float64
 		rev, ms bool
 	}{
-		{"full", "e1", 13, true, false},    // last revisit 14 s - produced 1 s
-		{"regular", "e1", 11, true, true},  // a miss is still a relevant access
-		{"full", "e2", 0, false, false}, // never revisited: no retention needed
+		{"full", "e1", 13, true, false},   // last revisit 14 s - produced 1 s
+		{"regular", "e1", 11, true, true}, // a miss is still a relevant access
+		{"full", "e2", 0, false, false},   // never revisited: no retention needed
 		{"regular", "e2", 0, false, false},
 	}
 	for _, c := range cases {

@@ -102,7 +102,7 @@ type Result struct {
 // Run executes one experiment and writes results under outDir/<runID>.
 func Run(ctx context.Context, cfg Config, wl workload.Workload, kcfg config.KafkaConfig, seed int64,
 	outDir string, log *slog.Logger) (string, []Result, error) {
-	runID := fmt.Sprintf("r%d", time.Now().Unix())
+	runID := fmt.Sprintf("r%d-%s-s%d", time.Now().Unix(), strings.ReplaceAll(wl.Name, "_", "-"), seed)
 	runDir := filepath.Join(outDir, runID)
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return "", nil, err

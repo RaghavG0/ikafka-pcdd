@@ -1,0 +1,86 @@
+{
+  "certain_key": {
+    "requests": {
+      "periodic": true,
+      "reason": "constant_every_bin",
+      "period_fft_s": null,
+      "period_peaks_s": 5.0,
+      "power_ratio": null,
+      "p_value": null,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 36.75976362682374,
+      "period_peaks_s": 35.0,
+      "power_ratio": 0.019926766880876814,
+      "p_value": 0.8308457711442786,
+      "n": 95
+    },
+    "expected_s": 5
+  },
+  "certain_part": {
+    "requests": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 25.000003309051305,
+      "period_peaks_s": 50.0,
+      "power_ratio": 0.16528597523337143,
+      "p_value": 0.014925373134328358,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 25.000004825989198,
+      "period_peaks_s": 50.0,
+      "power_ratio": 0.17079665546911466,
+      "p_value": 0.014925373134328358,
+      "n": 95
+    },
+    "expected_s": 225
+  },
+  "full": {
+    "requests": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 12.500023769346166,
+      "period_peaks_s": 50.0,
+      "power_ratio": 0.04560499871198609,
+      "p_value": 0.004975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 44.2663688801679,
+      "period_peaks_s": 50.0,
+      "power_ratio": 0.13699560934402685,
+      "p_value": 0.024875621890547265,
+      "n": 95
+    },
+    "expected_s": 225
+  },
+  "regular": {
+    "requests": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 13.999785203207507,
+      "period_peaks_s": 192.5,
+      "power_ratio": 0.004015879510990131,
+      "p_value": 0.004975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 11.294566201742482,
+      "period_peaks_s": 15.0,
+      "power_ratio": 0.004673029618991628,
+      "p_value": 0.004975124378109453,
+      "n": 95
+    },
+    "expected_s": 225
+  }
+}

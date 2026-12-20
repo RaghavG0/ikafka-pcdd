@@ -1,0 +1,86 @@
+{
+  "certain_key": {
+    "requests": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 25.000001817311038,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.3300142689229514,
+      "p_value": 0.004975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 25.000040243455906,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.500807262816741,
+      "p_value": 0.004975124378109453,
+      "n": 95
+    },
+    "expected_s": 25
+  },
+  "certain_part": {
+    "requests": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 24.999999305605066,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.32999137300803627,
+      "p_value": 0.004975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 24.99999909287678,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.32978495466796254,
+      "p_value": 0.004975124378109453,
+      "n": 95
+    },
+    "expected_s": 25
+  },
+  "full": {
+    "requests": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 25.000001817311038,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.3300142689229514,
+      "p_value": 0.004975124378109453,
+      "n": 100
+    },
+    "retention": {
+      "periodic": true,
+      "reason": "ok",
+      "period_fft_s": 25.00001831896255,
+      "period_peaks_s": 25.0,
+      "power_ratio": 0.5008244148941069,
+      "p_value": 0.004975124378109453,
+      "n": 95
+    },
+    "expected_s": 25
+  },
+  "regular": {
+    "requests": {
+      "periodic": true,
+      "reason": "constant_every_bin",
+      "period_fft_s": null,
+      "period_peaks_s": 5.0,
+      "power_ratio": null,
+      "p_value": null,
+      "n": 100
+    },
+    "retention": {
+      "periodic": false,
+      "reason": "not_significant",
+      "period_fft_s": 18.22826645052227,
+      "period_peaks_s": 27.5,
+      "power_ratio": 0.11633980583164723,
+      "p_value": 0.8009950248756219,
+      "n": 95
+    },
+    "expected_s": 5
+  }
+}

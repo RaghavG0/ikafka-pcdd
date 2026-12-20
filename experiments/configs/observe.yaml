@@ -1,0 +1,10 @@
+# Observation-only run (one never-deleting namespace) used to collect access
+# data for periodicity analysis and offline model evaluation (Milestones 4-5).
+name: observe
+slot_seconds: 5
+slots_per_round: 5
+rate_per_second: 4
+segment_ms: 1000
+status_addr: ""
+namespaces:
+  - {name: b2, kind: static, retention_ms: 86400000}
