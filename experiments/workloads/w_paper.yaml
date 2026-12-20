@@ -1,0 +1,13 @@
+# Paper Table II: four historical consumption scenarios, stable every round.
+name: w_paper
+description: iKafka paper scenarios (full, certain-part, regular, certain-key), stable
+rounds: 32
+groups:
+  - name: full            # re-read everything since the start of the round, every slot
+    phases: [{from_round: 1, rule: {kind: since_round_start}}]
+  - name: certain_part    # on an error/task at slot 3, re-read slot 2
+    phases: [{from_round: 1, rule: {kind: window, slots: [3], lookback: 1}}]
+  - name: regular         # re-read the previous slot, every slot
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]
+  - name: certain_key     # re-read only PM2.5 since the start of the round
+    phases: [{from_round: 1, rule: {kind: since_round_start, keys: ["PM2.5"]}}]

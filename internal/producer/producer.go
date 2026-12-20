@@ -21,12 +21,15 @@ type Produced struct {
 	Offset    int64
 }
 
-// Router chooses the topic for an event. The basic pipeline routes every
-// event to one topic; the retention controller replaces this in Milestone 6.
-type Router func(e event.Event) string
+// Router chooses the topics an event is written to. One topic per
+// namespace: the benchmark fans each event out to every configuration's
+// namespace so all configurations see an identical workload.
+type Router func(e event.Event) []string
 
 // StaticRouter sends everything to one topic.
-func StaticRouter(topic string) Router { return func(event.Event) string { return topic } }
+func StaticRouter(topic string) Router {
+	return func(event.Event) []string { return []string{topic} }
+}
 
 // Options configures a Run.
 type Options struct {
@@ -36,6 +39,8 @@ type Options struct {
 	Seed          int64
 	Clock         event.Clock
 	Router        Router
+	// Now returns the timestamp for the next event (nil = time.Now).
+	Now func() time.Time
 	// OnProduced is called once per acknowledged record (may be nil). It is
 	// called from multiple goroutines.
 	OnProduced func(Produced)
@@ -96,25 +101,31 @@ func Run(ctx context.Context, cl *kgo.Client, opts Options, log *slog.Logger) (S
 				} else if ctx.Err() != nil {
 					return
 				}
-				ev := gen.Next(time.Now())
+				now := time.Now
+				if opts.Now != nil {
+					now = opts.Now
+				}
+				ev := gen.Next(now())
 				payload, err := ev.Encode()
 				if err != nil {
 					log.Error("encode event", "event_id", ev.EventID, "err", err)
 					record(false)
 					continue
 				}
-				rec := &kgo.Record{Topic: opts.Router(ev), Key: []byte(ev.EventType), Value: payload}
-				cl.Produce(ctx, rec, func(r *kgo.Record, err error) {
-					if err != nil {
-						log.Error("produce failed", "event_id", ev.EventID, "topic", r.Topic, "err", err)
-						record(false)
-						return
-					}
-					record(true)
-					if opts.OnProduced != nil {
-						opts.OnProduced(Produced{Event: ev, Topic: r.Topic, Partition: r.Partition, Offset: r.Offset})
-					}
-				})
+				for _, topic := range opts.Router(ev) {
+					rec := &kgo.Record{Topic: topic, Key: []byte(ev.EventType), Value: payload}
+					cl.Produce(ctx, rec, func(r *kgo.Record, err error) {
+						if err != nil {
+							log.Error("produce failed", "event_id", ev.EventID, "topic", r.Topic, "err", err)
+							record(false)
+							return
+						}
+						record(true)
+						if opts.OnProduced != nil {
+							opts.OnProduced(Produced{Event: ev, Topic: r.Topic, Partition: r.Partition, Offset: r.Offset})
+						}
+					})
+				}
 			}
 		}()
 	}

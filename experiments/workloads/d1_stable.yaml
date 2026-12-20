@@ -1,0 +1,9 @@
+# D1: stable periodic access, no change (false-alarm measurement).
+name: d1_stable
+description: stable periodic revisits, no behaviour change
+rounds: 32
+groups:
+  - name: regular
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]
+  - name: certain_part
+    phases: [{from_round: 1, rule: {kind: window, slots: [3], lookback: 1}}]

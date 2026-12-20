@@ -1,0 +1,15 @@
+# D3: sudden change. A recovery job that re-read the previous slot every
+# round switches to re-reading the last 3 rounds, every 3rd round (the brief's
+# "every five minutes -> every hour" example, scaled down).
+name: d3_sudden
+description: sudden change in revisit frequency and depth at round 16
+rounds: 32
+groups:
+  - name: recovery
+    phases:
+      - {from_round: 1,  rule: {kind: window, slots: [3], lookback: 1}}
+      - {from_round: 16, rule: {kind: window, slots: [3], lookback: 15, every_n_rounds: 3}}
+  - name: regular
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]
+change_points:
+  - {round: 16, group: recovery, kind: sudden}

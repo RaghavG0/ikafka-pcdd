@@ -1,0 +1,64 @@
+// Command ikafka runs an experiment: producer, consumer scenarios, monitor
+// and retention controllers for every configured namespace, against the
+// local Kafka broker.
+//
+//	go run ./cmd/ikafka -bench experiments/configs/paper.yaml -workload experiments/workloads/w_paper.yaml
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/RaghavG0/ikafka-pcdd/internal/bench"
+	"github.com/RaghavG0/ikafka-pcdd/internal/config"
+	"github.com/RaghavG0/ikafka-pcdd/internal/logging"
+	"github.com/RaghavG0/ikafka-pcdd/internal/workload"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "ikafka:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	benchPath := flag.String("bench", "experiments/configs/paper.yaml", "experiment config")
+	wlPath := flag.String("workload", "experiments/workloads/w_paper.yaml", "workload file")
+	kafkaCfg := flag.String("config", "", "shared config (Kafka brokers etc.; optional)")
+	seed := flag.Int64("seed", 42, "random seed")
+	rounds := flag.Int("rounds", 0, "override the workload's round count")
+	out := flag.String("out", "experiments/runs", "output directory")
+	flag.Parse()
+
+	shared, err := config.Load(*kafkaCfg)
+	if err != nil {
+		return err
+	}
+	log := logging.New(os.Stderr, shared.Log, "ikafka")
+	cfg, err := bench.LoadConfig(*benchPath)
+	if err != nil {
+		return err
+	}
+	wl, err := workload.Load(*wlPath)
+	if err != nil {
+		return err
+	}
+	if *rounds > 0 {
+		wl.Rounds = *rounds
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dir, results, err := bench.Run(ctx, cfg, wl, shared.Kafka, *seed, *out, log)
+	for _, r := range results {
+		log.Info("result", "ns", r.Namespace, "produced", r.Produced, "rt", r.RealtimeRead,
+			"requests", r.Requests, "requested", r.Requested, "hits", r.Hits, "misses", r.Misses,
+			"retrieval_success", r.RetrievalSuccess, "p95_ms", r.LatencyP95Ms)
+	}
+	fmt.Println(dir)
+	return err
+}

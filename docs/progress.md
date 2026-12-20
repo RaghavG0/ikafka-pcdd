@@ -3,8 +3,8 @@
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | 0 Research analysis and design | done, reviewed | d9db135 | Paper read via text extraction (figures by caption only). AHCT design added on review. |
-| 1 Skeleton and Kafka infrastructure | done, awaiting review | see git log | Kafka 4.4.0 KRaft + tiered storage; 20 unit + 5 integration tests pass. |
-| 2 Workloads and consumer scenarios | not started | | |
+| 1 Skeleton and Kafka infrastructure | done | 3f8115a | Kafka 4.4.0 KRaft + tiered storage; 20 unit + 5 integration tests pass. |
+| 2 Workloads and consumer scenarios | done | see git log | Declarative workloads (paper + D1-D5), offset index, backtracking, access/miss logging, experiment runner. |
 | 3 Monitoring and features | not started | | |
 | 4 FFT periodicity | not started | | |
 | 5 LightGBM pipeline | not started | | |

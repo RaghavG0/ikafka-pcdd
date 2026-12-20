@@ -1,0 +1,9 @@
+# D4: irregular ad-hoc access (seeded random), no designed change point.
+name: d4_irregular
+description: irregular random revisits with random lookback 1-6 slots
+rounds: 32
+groups:
+  - name: adhoc
+    phases: [{from_round: 1, rule: {kind: random, probability: 0.15, lookback_min: 1, lookback_max: 6}}]
+  - name: regular
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]

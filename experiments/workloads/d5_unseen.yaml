@@ -1,0 +1,14 @@
+# D5: a previously unseen consumer group appears at round 16 and re-reads CO
+# events from the last 8 slots at every slot.
+name: d5_unseen
+description: new consumer pattern appears at round 16
+rounds: 32
+groups:
+  - name: regular
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]
+  - name: newcomer
+    phases:
+      - {from_round: 1}
+      - {from_round: 16, rule: {kind: window, lookback: 8, keys: ["CO"]}}
+change_points:
+  - {round: 16, group: newcomer, kind: new_pattern}

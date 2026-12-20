@@ -1,0 +1,11 @@
+# Milestone 2 smoke test: static namespaces only, fast clock.
+name: smoke_static
+slot_seconds: 2
+slots_per_round: 5
+rate_per_second: 4
+segment_ms: 500
+access_log: true
+status_addr: ""
+namespaces:
+  - {name: b2, kind: static, retention_ms: 86400000}
+  - {name: b1-1, kind: static, retention_slots: 1}

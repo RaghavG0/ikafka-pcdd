@@ -32,7 +32,7 @@ test: ## unit tests (no Kafka needed)
 	go test ./...
 
 test-integration: ## integration tests against the running broker (make up first)
-	IKAFKA_IT_REQUIRE=1 go test -tags integration -count=1 -v ./tests/integration/...
+	IKAFKA_IT_REQUIRE=1 go test -tags integration -count=1 -v ./tests/integration/... ./tests/workloads/...
 
 test-all: test test-integration ## unit + integration
 
@@ -49,3 +49,6 @@ consume-range: ## read offsets 0..10 of the default topic (backtracking primitiv
 
 consume-rt: ## real-time group consumer, stop after 140 records
 	go run ./cmd/consumer -config $(CONFIG) -group rt -max 140
+
+run: ## run one experiment: make run BENCH=experiments/configs/paper.yaml WL=experiments/workloads/w_paper.yaml
+	go run ./cmd/ikafka -bench $(BENCH) -workload $(WL) -seed $(or $(SEED),42)

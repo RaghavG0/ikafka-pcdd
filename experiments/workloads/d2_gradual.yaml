@@ -1,0 +1,17 @@
+# D2: an analyst job at slot 5 whose lookback grows step by step from round 16.
+name: d2_gradual
+description: gradually increasing lookback (1 -> 9 slots over rounds 16-23)
+rounds: 32
+groups:
+  - name: analyst
+    phases:
+      - {from_round: 1,  rule: {kind: window, slots: [5], lookback: 1}}
+      - {from_round: 16, rule: {kind: window, slots: [5], lookback: 3}}
+      - {from_round: 18, rule: {kind: window, slots: [5], lookback: 5}}
+      - {from_round: 20, rule: {kind: window, slots: [5], lookback: 7}}
+      - {from_round: 22, rule: {kind: window, slots: [5], lookback: 9}}
+  - name: regular
+    phases: [{from_round: 1, rule: {kind: window, lookback: 1}}]
+change_points:
+  - {round: 16, group: analyst, kind: gradual_start}
+  - {round: 22, group: analyst, kind: gradual_end}
