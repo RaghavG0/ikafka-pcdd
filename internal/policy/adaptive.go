@@ -368,7 +368,16 @@ func (c *Controller) applyPending(round int) {
 	sort.Slice(gs, func(i, j int) bool { return gs[i].Group < gs[j].Group })
 	c.Audit(round, 1, "gate", map[string]any{"model_id": p.ModelID, "gates": gs})
 	if c.Drift != nil {
-		if _, open := c.Drift.RetrainSince(); open {
+		if since, open := c.Drift.RetrainSince(); open {
+			// Only a model trained entirely on post-drift rounds may close
+			// a drift episode. A retrain that was already running when the
+			// alarm fired was trained on old behaviour: it neither resolves
+			// the episode nor replaces the reference.
+			if p.TrainedOn[0] < since {
+				c.Audit(round, 1, "drift_pending", map[string]any{"model_id": p.ModelID,
+					"trained_from": p.TrainedOn[0], "episode_round": since})
+				return
+			}
 			allPass := len(gates) > 0
 			for _, g := range gates {
 				allPass = allPass && g.Pass

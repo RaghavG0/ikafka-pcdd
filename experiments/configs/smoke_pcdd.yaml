@@ -1,0 +1,13 @@
+# Milestone 7 end-to-end check: paper-style controller vs PCDD (with and
+# without the novelty check) on the sudden-drift workload.
+name: smoke_pcdd
+slot_seconds: 5
+slots_per_round: 5
+rate_per_second: 4
+segment_ms: 1000
+status_addr: ""
+namespaces:
+  - {name: b2, kind: static, retention_ms: 86400000}
+  - {name: b3, kind: adaptive}
+  - {name: p, kind: adaptive, pcdd: true, pcdd_novelty: true}
+  - {name: pa, kind: adaptive, pcdd: true}

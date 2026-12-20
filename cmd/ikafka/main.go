@@ -16,6 +16,7 @@ import (
 
 	"github.com/RaghavG0/ikafka-pcdd/internal/bench"
 	"github.com/RaghavG0/ikafka-pcdd/internal/config"
+	"github.com/RaghavG0/ikafka-pcdd/internal/drift"
 	"github.com/RaghavG0/ikafka-pcdd/internal/logging"
 	"github.com/RaghavG0/ikafka-pcdd/internal/policy"
 	"github.com/RaghavG0/ikafka-pcdd/internal/workload"
@@ -55,6 +56,22 @@ func run() error {
 		wl.Rounds = *rounds
 	}
 	bench.AdaptiveFactory = policy.New
+	policy.SetHook(func(c *policy.Controller) {
+		spec := c.NS().Spec
+		if spec.PCDD {
+			c.Drift = drift.New(drift.Params{
+				SlotsPerRound:  cfg.SlotsPerRound,
+				SlotSeconds:    cfg.SlotSeconds,
+				HorizonSeconds: float64(cfg.LabelHorizonRounds*cfg.SlotsPerRound) * cfg.SlotSeconds,
+				Delta:          cfg.ADWINDelta,
+				MinEffect:      cfg.ADWINMinEffect,
+				GraceRounds:    cfg.ADWINGraceRounds,
+				Novelty:        spec.PCDDNovelty,
+				NoveltyTol:     cfg.NoveltyTolerance,
+				CooldownRounds: cfg.CooldownRounds,
+			}, c.NS().Mon)
+		}
+	})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dir, results, err := bench.Run(ctx, cfg, wl, shared.Kafka, *seed, *out, log)

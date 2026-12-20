@@ -159,13 +159,47 @@ func TestMissingTrainerKeepsDefault(t *testing.T) {
 	}
 }
 
-type fakeGuard struct{ allowed bool }
+type fakeGuard struct {
+	allowed  bool
+	episode  int // open drift episode round, 0 = none
+	resolved []int
+	refs     int
+}
 
 func (f *fakeGuard) OnSlot(int, int) bool                     { return f.allowed }
-func (f *fakeGuard) Reference(*retention.Predictions, [2]int) {}
-func (f *fakeGuard) RetrainSince() (int, bool)                { return 1, false }
-func (f *fakeGuard) Resolve(int)                              {}
-func (f *fakeGuard) Status() any                              { return nil }
+func (f *fakeGuard) Reference(*retention.Predictions, [2]int) { f.refs++ }
+func (f *fakeGuard) RetrainSince() (int, bool) {
+	if f.episode > 0 {
+		return f.episode, true
+	}
+	return 1, false
+}
+func (f *fakeGuard) Resolve(r int) { f.resolved = append(f.resolved, r); f.episode = 0 }
+func (f *fakeGuard) Status() any   { return nil }
+
+func TestOnlyPostDriftModelResolvesEpisode(t *testing.T) {
+	c := newTestController(t)
+	g := &fakeGuard{allowed: false, episode: 16}
+	c.Drift = g
+	c.lastTrainAt = 1000
+	old := preds(17, 1.0, 100, 11)
+	old.TrainedOn = [2]int{1, 10} // launched before the alarm: pre-drift data
+	c.pending = old
+	c.OnSlot(context.Background(), 17, 1)
+	if len(g.resolved) != 0 || g.refs != 0 {
+		t.Fatalf("pre-drift model resolved the episode (resolved=%v refs=%d)", g.resolved, g.refs)
+	}
+	if r := c.route.Load(); !r.fallback {
+		t.Fatal("routing left fallback during an open drift episode")
+	}
+	post := preds(25, 1.0, 100, 11)
+	post.TrainedOn = [2]int{16, 18}
+	c.pending = post
+	c.OnSlot(context.Background(), 25, 1)
+	if len(g.resolved) != 1 || g.resolved[0] != 25 || g.refs != 1 {
+		t.Fatalf("post-drift model did not resolve (resolved=%v refs=%d)", g.resolved, g.refs)
+	}
+}
 
 func TestDriftGuardSwitchesToDefaultMidRound(t *testing.T) {
 	c := newTestController(t)
